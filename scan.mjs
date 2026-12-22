@@ -26,30 +26,36 @@ let news = { scanned: null, sources: [], items: [] };
 async function scan() {
   const lex = JSON.parse(await readFile(here('lexicon.json'), 'utf8'));
   const all = group => Object.values(group).flat();
-  const matcher = list => {             // "word." matches the whole word only, anything else matches the start of a word
-    const exact = new Set(list.filter(w => w.endsWith('.')).map(w => w.slice(0, -1))), stems = list.filter(w => !w.endsWith('.'));
-    return w => w != null && (exact.has(w) || stems.some(s => w.startsWith(s)));
+  const weigh = (entry, byDefault) => { const [text, weight] = entry.split('*'); return [text, +weight || byDefault]; };
+  // Returns a word's weight, or 0 if the list does not cover it. "word." matches the whole word only, anything else
+  // matches the start of a word (the longest matching start wins); "word*2" sets the weight, 1 if omitted.
+  const matcher = list => {
+    const exact = new Map(), stems = [];
+    for (const [text, weight] of list.map(e => weigh(e, 1))) text.endsWith('.') ? exact.set(text.slice(0, -1), weight) : stems.push([text, weight]);
+    stems.sort((a, b) => b[0].length - a[0].length);
+    return w => w == null ? 0 : exact.get(w) ?? stems.find(([s]) => w.startsWith(s))?.[1] ?? 0;
   };
   const isNeg = matcher(all(lex.neg)), isPos = matcher(all(lex.pos)), isNot = matcher(all(lex.negate)),
         isStop = matcher(all(lex.stop)), isBreak = matcher(all(lex.break)), items = [],
         phrases = [[-1, lex.phrases.neg], [1, lex.phrases.pos]].flatMap(([sign, group]) =>
-          all(group).map(p => ({ sign, name: p.replaceAll('.', ''), parts: p.split(' ').map(w => matcher([w])) })));
+          all(group).map(p => weigh(p, 2)).map(([text, weight]) =>
+            ({ sign, weight, name: text.replaceAll('.', ''), parts: text.split(' ').map(w => matcher([w])) })));
 
-  // Scoring: phrases first (weight 2, their words are not counted again), then single words in the light of their neighbours
+  // Scoring: phrases first (their words are not counted again), then single words in the light of their neighbours
   const score = words => {
-    const used = words.map(() => false), neg = [], pos = [];
+    const used = words.map(() => false), negHits = [], posHits = [];
     let sum = 0;
-    const add = (sign, weight, label) => { sum += sign * weight; (sign < 0 ? neg : pos).push(label); };
+    const add = (sign, weight, label) => { sum += sign * weight; (sign < 0 ? negHits : posHits).push(label); };
     for (const p of phrases) for (let i = 0; i + p.parts.length <= words.length; i++)
-      if (p.parts.every((m, k) => !used[i + k] && m(words[i + k]))) { p.parts.forEach((_, k) => used[i + k] = true); add(p.sign, 2, p.name); }
+      if (p.parts.every((m, k) => !used[i + k] && m(words[i + k]))) { p.parts.forEach((_, k) => used[i + k] = true); add(p.sign, p.weight, p.name); }
     words.forEach((w, i) => {
-      const sign = used[i] ? 0 : isNeg(w) ? -1 : isPos(w) ? 1 : 0;
-      if (!sign) return;
+      const neg = used[i] ? 0 : isNeg(w), weight = neg || (used[i] ? 0 : isPos(w)), sign = neg ? -1 : 1;
+      if (!weight) return;
       const turns = j => !used[j] && (isStop(words[j]) || sign > 0 && isBreak(words[j])),
             flip = isNot(words[i - 1]) || isNot(words[i - 2]) || turns(i - 1) || turns(i - 2) || turns(i + 1);
-      add(flip ? -sign : sign, 1, flip ? '¬' + w : w);                 // ¬ marks a word whose sign a neighbour flipped
+      add(flip ? -sign : sign, weight, flip ? '¬' + w : w);                 // ¬ marks a word whose sign a neighbour flipped
     });
-    return { tone: Math.max(-1, Math.min(1, sum / 2)), neg, pos };
+    return { tone: Math.max(-1, Math.min(1, sum / 2)), neg: negHits, pos: posHits };
   };
 
   await Promise.all(SOURCES.map(async src => {

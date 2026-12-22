@@ -38,9 +38,9 @@ const DARK = [345, 285, 250, 5, 215];                       // hues of the dark 
 
 const c = document.getElementById('c'), x = c.getContext('2d'), M = { x: -999, y: -999, px: -999, py: -999 },
       glow = new OffscreenCanvas(23, 23).getContext('2d');
-let W, H, F, G = [], gustPhase = 0, NEWS = null, off = new Set(), labels = true, hot = null;
+let W, H, F, GROUND, G = [], gustPhase = 0, NEWS = null, off = new Set(), labels = true, hot = null;
 
-// A 23×23 bloom: petals from a polar formula, with an outline, seams and a gradient
+// A 23×23 bloom: petals from a polar formula, with an outline, seams, a gradient, top-left lighting and a cast shadow
 // tone: −1 (bad news, dark) … 0 (neutral, faded) … +1 (good news, bright)
 function bloom(rnd, tone) {
   const k = Math.abs(tone) ** .5, [h0, s0, l0, e0] = PAL[rnd() * PAL.length | 0], dark = DARK[rnd() * DARK.length | 0],
@@ -49,7 +49,7 @@ function bloom(rnd, tone) {
         n = 5 + rnd() * 5 | 0, size = 7 + rnd() * 2.5, core = 1.6 + rnd() * 1.4,
         notch = .15 + rnd() * .35, sharp = .5 + rnd() * .9, rot = rnd() * 6.28, grad = rnd() < .5 ? 10 : -10,
         inner = rnd() < .5 ? .5 + rnd() * .15 : 0,                         // half of them get a second row of petals
-        img = new OffscreenCanvas(23, 23), g = img.getContext('2d'),
+        img = new OffscreenCanvas(23, 23), g = img.getContext('2d'), out = new OffscreenCanvas(23, 23), o = out.getContext('2d'),
         dot = (dx, dy, col) => { g.fillStyle = col; g.fillRect(dx + 11, dy + 11, 1, 1); },
         // shade of a petal pixel: outline darkest, seam between petals slightly darker; null outside the petal
         petal = (r, a, size, rot) => {
@@ -61,10 +61,15 @@ function bloom(rnd, tone) {
     let shade = inner ? petal(r, a, size * inner, rot + Math.PI / 2) : null;
     if (shade != null) shade += 6; else shade = petal(r, a, size, rot);
     if (shade == null) continue;
-    if (r > core) dot(dx, dy, `hsl(${hue} ${sat}% ${Math.min(97, lit + shade + Math.round(grad * (r / size - .5) / 4) * 4)}%)`);
-    else { dot(dx, dy, eye); if (r > core - 1) dot(dx, dy, '#0003'); else if (rnd() < .25) dot(dx, dy, '#fff9'); }
+    const light = Math.round(-(dx + dy) / size * 7 / 4) * 4;                          // lit from the top left, in steps
+    if (r > core) dot(dx, dy, `hsl(${hue} ${sat}% ${Math.max(4, Math.min(97, lit + shade + light + Math.round(grad * (r / size - .5) / 4) * 4))}%)`);
+    else { dot(dx, dy, eye); if (r > core - 1 || dx + dy > 0) dot(dx, dy, '#0003'); else if (rnd() < .25) dot(dx, dy, '#fff9'); }
   }
-  return img;
+  // Cast shadow: the bloom's own silhouette, darkened and shifted down-right, underneath the bloom
+  o.drawImage(img, 1, 2); o.globalCompositeOperation = 'source-in'; o.fillStyle = '#08160c88'; o.fillRect(0, 0, 23, 23);
+  o.globalCompositeOperation = 'source-over'; o.drawImage(img, 0, 0);
+  out.core = img;                                                     // the bloom without its shadow, for the hover outline
+  return out;
 }
 
 // A pair of leaves, 18×14, highlighted along the top edge; the stem runs through the middle
@@ -82,9 +87,46 @@ function leaves(rnd, hue, lit) {
   return img;
 }
 
+// Tiny deterministic generator: the bouquet survives a resize unchanged
+const rng = s => () => ((s = Math.imul(s ^ s >>> 15, s | 1) + 0x6D2B79F5 | 0) >>> 0) / 2 ** 32;
+
+// Ground, painted once per build: mottled turf in five dithered greens, grass blades, soil specks and pebbles,
+// and a small shadow at the foot of every flower
+const TURF = [[25, 54, 34], [33, 68, 42], [42, 84, 52], [51, 99, 60], [62, 114, 68]],
+      BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+function ground(rnd) {
+  const g = new OffscreenCanvas(W, H).getContext('2d'), img = g.createImageData(W, H),
+        field = size => {                                             // smooth random field with features about `size` px wide
+          const cols = Math.ceil(W / size) + 2, grid = Array.from({ length: cols * (Math.ceil(H / size) + 2) }, rnd);
+          return (px, py) => {
+            const gx = px / size, gy = py / size, ix = gx | 0, iy = gy | 0, fx = gx - ix, fy = gy - iy,
+                  sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy), at = (i, j) => grid[(iy + j) * cols + ix + i];
+            return (at(0, 0) * (1 - sx) + at(1, 0) * sx) * (1 - sy) + (at(0, 1) * (1 - sx) + at(1, 1) * sx) * sy;
+          };
+        },
+        patches = field(36), clumps = field(9);
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
+    const v = patches(x, y) * .65 + clumps(x, y) * .35 + (BAYER[(y & 3) * 4 + (x & 3)] / 16 - .5) * .18,
+          [r, gr, b] = TURF[Math.max(0, Math.min(4, (v - .2) / .6 * 5 | 0))];
+    img.data[i] = r; img.data[i + 1] = gr; img.data[i + 2] = b; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  for (let n = W * H / 9 | 0; n--;) {                                 // grass blades, light and dark
+    const bx = rnd() * W | 0, by = rnd() * H | 0, h = 2 + rnd() * 4 | 0, lean = (rnd() * 3 | 0) - 1;
+    g.fillStyle = `hsl(${100 + rnd() * 35} ${30 + rnd() * 20}% ${rnd() < .45 ? 14 + rnd() * 8 : 34 + rnd() * 14}%)`;
+    for (let j = 0; j < h; j++) g.fillRect(bx + Math.round(lean * j / h), by - j, 1, 1);
+  }
+  for (let n = W * H / 140 | 0; n--;) {                               // soil specks and the odd pebble
+    g.fillStyle = rnd() < .75 ? '#3a2c1f' : '#9a9d88';
+    g.fillRect(rnd() * W | 0, rnd() * H | 0, 1 + rnd() * 2 | 0, 1);
+  }
+  g.fillStyle = '#0d1f1466';
+  for (const f of F) { g.fillRect(f.x - 2, f.y - 1, 6, 1); g.fillRect(f.x - 4, f.y, 10, 2); g.fillRect(f.x - 2, f.y + 2, 6, 1); }
+  return g.canvas;
+}
+
 function build() {
-  let s = SEED; // tiny deterministic generator: the bouquet survives a resize unchanged
-  const rnd = () => ((s = Math.imul(s ^ s >>> 15, s | 1) + 0x6D2B79F5 | 0) >>> 0) / 2 ** 32;
+  const rnd = rng(SEED);
   W = c.width = Math.ceil(innerWidth / S);
   H = c.height = Math.ceil(innerHeight / S);
   F = [];
@@ -97,6 +139,7 @@ function build() {
                green: `hsl(${hue} 35% ${lit}%)`, leafAt: .3 + rnd() * .3, leaf: leaves(rnd, hue, lit),
                stiff: .03 + rnd() * .05, damp: .88 + rnd() * .06, ph: rnd() * 6.28, q: 3 + rnd() * 4, news, img: bloom(rnd, news ? news.tone : 1) });
     }
+  GROUND = ground(rng(SEED + 1));
 }
 
 function frame(ms) {
@@ -113,7 +156,7 @@ function frame(ms) {
   G = G.filter(g => ++g.age < g.life);
   for (const g of G) { g.x += g.vx; g.y += g.vy; g.now = g.power * Math.sin(Math.PI * g.age / g.life); }
 
-  x.fillStyle = '#2f5d3a'; x.fillRect(0, 0, W, H);
+  x.drawImage(GROUND, 0, 0);
   // Mouse: flowers are pushed by its motion, not its position — the path segment covered this frame
   const mx = Math.max(-40, Math.min(40, M.x - M.px)), my = Math.max(-40, Math.min(40, M.y - M.py)), path2 = mx * mx + my * my;
   let best = null, bestD = 144;                                            // bloom under the cursor (radius 12)
@@ -130,12 +173,13 @@ function frame(ms) {
     else if (path2) {                                                                 // push from the nearest point of the mouse path
       const hx = f.x + f.o, k = Math.max(0, Math.min(1, ((hx - M.px) * mx + (top - M.py) * my) / path2)),
             dx = hx - M.px - mx * k, dy = top - M.py - my * k, near = Math.exp(-(dx * dx + dy * dy) / R ** 2);
-      f.v += (mx * .15 + Math.sign(dx) * Math.abs(my) * .1) * near;                   // along the motion; sideways when it is vertical
+      f.v += (mx * .06 + Math.sign(dx) * Math.abs(my) * .04) * near;                   // along the motion; sideways when it is vertical
     }
     if (f != hot) { f.v = (f.v + (wind + flutter - f.o) * f.stiff) * f.damp; f.o += f.v; }   // spring
 
-    const dip = f.o * f.o / (2.5 * f.h),                                              // the further it leans, the lower the bloom
-          bx = i => f.x + Math.round(f.o * (i / f.h) ** 2), by = i => f.y - i + Math.round(dip * (i / f.h) ** 2);
+    const reach = f.h * .5, lean = reach * Math.tanh(f.o / reach),                    // a bloom never leans further than half its stem
+          dip = lean * lean / (2.5 * f.h),                                            // the further it leans, the lower the bloom
+          bx = i => f.x + Math.round(lean * (i / f.h) ** 2), by = i => f.y - i + Math.round(dip * (i / f.h) ** 2);
     x.fillStyle = f.green;
     for (let i = 0; i < f.h; i += 2) x.fillRect(bx(i), by(i) - 1, 2, 2);              // stem
     const at = f.h * f.leafAt | 0;
@@ -152,7 +196,7 @@ function frame(ms) {
     hot = best;
     cap.textContent = hot ? NEWS.sources.find(s => s.id == hot.news.s).name + ' · ' + hot.news.t : '';
     if (hot) {                                                                        // white silhouette of the bloom, used as its outline
-      glow.clearRect(0, 0, 23, 23); glow.globalCompositeOperation = 'source-over'; glow.drawImage(hot.img, 0, 0);
+      glow.clearRect(0, 0, 23, 23); glow.globalCompositeOperation = 'source-over'; glow.drawImage(hot.img.core, 0, 0);
       glow.globalCompositeOperation = 'source-in'; glow.fillStyle = '#fff'; glow.fillRect(0, 0, 23, 23);
     }
   }
@@ -176,7 +220,7 @@ function menu() {
     b.textContent = text; b.className = on ? 'on' : ''; b.onclick = () => { click(); menu(); };
   };
   for (const s of NEWS?.sources ?? []) btn(s.name, !off.has(s.id), () => { off.has(s.id) ? off.delete(s.id) : off.add(s.id); build(); });
-  btn('captions', labels, () => { labels = !labels; hot = null; });
+  btn('captions', labels, () => { labels = !labels; hot = null; cap.textContent = ''; });
   const list = shown(), time = NEWS && new Date(NEWS.scanned).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   panel.children[1].textContent = NEWS
     ? `updated ${time} · ${list.length} stories · ${list.filter(n => n.tone > 0).length} bright · ${list.filter(n => n.tone < 0).length} dark`
