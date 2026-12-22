@@ -87,11 +87,14 @@ async function scan() {
 }
 
 if (process.argv.includes('--serve')) {
-  const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/news.json': ['news.json', 'application/json'] };
+  const TYPES = { html: 'text/html; charset=utf-8', json: 'application/json; charset=utf-8', webmanifest: 'application/manifest+json', png: 'image/png' },
+        FILES = ['index.html', 'news.json', 'manifest.webmanifest', 'logo.png', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
   http.createServer(async (req, res) => {
-    const file = FILES[req.url.split('?')[0]];
-    try { res.writeHead(200, { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'no-store' }).end(await readFile(here(file[0]))); }
-    catch { res.writeHead(404).end(); }
+    const file = req.url.split('?')[0].slice(1) || 'index.html';
+    try {
+      if (!FILES.includes(file)) throw 0;
+      res.writeHead(200, { 'content-type': TYPES[file.split('.').pop()], 'cache-control': 'no-store' }).end(await readFile(here(file)));
+    } catch { res.writeHead(404).end(); }
   }).listen(PORT, '127.0.0.1', () => console.log(`Flower Power: http://127.0.0.1:${PORT}`));
   scan(); setInterval(scan, HOUR);
 } else if (!await scan()) process.exitCode = 1;

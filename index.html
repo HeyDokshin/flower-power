@@ -6,7 +6,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-icon" href="logo.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Flower Power</title>
 <link rel="icon" type="image/png" href="logo.png">
 <meta property="og:title" content="Flower Power">
@@ -14,7 +15,7 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2f5d3a;
                -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none }   /* fills the screen, notch included */
+  canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none }   /* fills the screen, notch included */
   #ui { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column;
         align-items: center; gap: 8px; font: 12px/1.5 ui-monospace, monospace; color: #fff;
         opacity: 0; pointer-events: none; transition: opacity .6s }
@@ -136,8 +137,15 @@ function ground(rnd) {
 
 function build() {
   const rnd = rng(SEED);
-  W = c.width = Math.ceil(innerWidth / S);
-  H = c.height = Math.ceil(innerHeight / S);
+  // Installed as an app, the page owns the whole screen, but some phones still report a height without the
+  // status-bar and home-indicator strips; the real screen size is used there so no bare strip is left.
+  const app = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches,
+        tall = matchMedia('(orientation: portrait)').matches,
+        vw = app ? Math.max(innerWidth, tall ? screen.width : screen.height) : innerWidth,
+        vh = app ? Math.max(innerHeight, tall ? screen.height : screen.width) : innerHeight;
+  c.style.width = vw + 'px'; c.style.height = vh + 'px';
+  W = c.width = Math.ceil(vw / S);
+  H = c.height = Math.ceil(vh / S);
   F = [];
   const list = shown();                                             // stories are shuffled and dealt to the flowers in a loop
   for (let i = list.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [list[i], list[j]] = [list[j], list[i]]; }
@@ -302,5 +310,6 @@ addEventListener('pointermove', e => {
   moved();
 });
 addEventListener('resize', build);
+matchMedia('(display-mode: standalone), (display-mode: fullscreen)').addEventListener('change', build);
 build(); menu(); load(); setInterval(load, 6e4); requestAnimationFrame(frame);
 </script>
