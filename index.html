@@ -7,8 +7,9 @@
 <meta property="og:title" content="Flower Power">
 <meta property="og:image" content="https://heydokshin.github.io/flower-power/logo.png">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #2f5d3a }
-  canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2f5d3a;
+               -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; image-rendering: pixelated; touch-action: none }
   #ui { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column;
         align-items: center; gap: 8px; font: 12px/1.5 ui-monospace, monospace; color: #fff;
         opacity: 0; pointer-events: none; transition: opacity .6s }
@@ -41,7 +42,7 @@ const DARK = [345, 285, 250, 5, 215];                       // hues of the dark 
 
 const c = document.getElementById('c'), x = c.getContext('2d'), M = { x: -999, y: -999, px: -999, py: -999 },
       glow = new OffscreenCanvas(23, 23).getContext('2d');
-let W, H, F, GROUND, G = [], gustPhase = 0, NEWS = null, off = new Set(), labels = true, hot = null;
+let W, H, F, GROUND, G = [], gustPhase = 0, NEWS = null, off = new Set(), labels = true, hot = null, touch = false, armed = null;
 
 // A 23×23 bloom: petals from a polar formula, with an outline, seams, a gradient, top-left lighting and a cast shadow
 // tone: −1 (bad news, dark) … 0 (neutral, faded) … +1 (good news, bright)
@@ -162,7 +163,7 @@ function frame(ms) {
   x.drawImage(GROUND, 0, 0);
   // Mouse: flowers are pushed by its motion, not its position — the path segment covered this frame
   const mx = Math.max(-40, Math.min(40, M.x - M.px)), my = Math.max(-40, Math.min(40, M.y - M.py)), path2 = mx * mx + my * my;
-  let best = null, bestD = 144;                                            // bloom under the cursor (radius 12)
+  let best = null, bestD = touch ? 400 : 144;                              // bloom under the cursor (radius 12) or finger (20)
   for (const f of F) {
     const top = f.y - f.h,
           warp = Math.sin(f.y * .015 + t * .4) * 2 + Math.sin(f.x * .01 - t * .25) * 1.5,  // bends the wave front
@@ -267,7 +268,21 @@ function moved() {
 }
 
 document.getElementById('dots').onclick = () => { panel.hidden = !panel.hidden; };
-c.onclick = () => { if (!panel.hidden) panel.hidden = true; else if (hot) open(hot.news.u, '_blank', 'noopener'); };
+// Mouse: hover shows the headline, click opens it. Touch: the first tap shows the headline, a second tap on the
+// same flower opens it, and dragging pushes the flowers the way mouse movement does.
+c.onpointerdown = e => {
+  touch = e.pointerType != 'mouse';
+  if (!touch) return;
+  armed = hot;                                                      // what was selected before this touch began
+  M.x = M.px = e.clientX / S; M.y = M.py = e.clientY / S;           // jump there without sweeping the flowers in between
+  moved();
+};
+c.onclick = () => {                                                 // fires for a click or a tap, not for a drag
+  if (!panel.hidden) return panel.hidden = true;
+  let f = null, best = touch ? 400 : 144;
+  if (labels) for (const g of F) { const d = (g.hx - M.x) ** 2 + (g.hy - M.y) ** 2; if (g.news && d <= best) { f = g; best = d; } }
+  if (f && (!touch || f == armed)) open(f.news.u, '_blank', 'noopener');
+};
 addEventListener('pointermove', e => {
   if (e.clientX / S == M.x && e.clientY / S == M.y) return;          // the browser re-sends "moves" when the page changes under a still cursor
   M.x = e.clientX / S; M.y = e.clientY / S; if (M.px == -999) { M.px = M.x; M.py = M.y; }   // first entry: no jolt
