@@ -1,3 +1,5 @@
+<p align="center"><img src="logo.png" width="160" alt="Flower Power logo: pixel flowers"></p>
+
 # Flower Power
 
 A wall of pixel flowers, one per news story. Every hour the headlines of N1, Danas, AP, DW and Al Jazeera are read and scored
@@ -15,6 +17,7 @@ It switches sources and captions on and off and shows, per source, the share of 
 | `scan.mjs` | Reads the feeds, scores them, writes `news.json`. Node 18+, no dependencies. |
 | `lexicon.json` | The word list (English and Serbian). Edit it freely; its first entry explains the format. |
 | `news.json` | The latest scan. Rewritten by the scanner. |
+| `logo.png` | The logo, also used as the page icon. |
 | `.github/workflows/scan.yml` | Runs the scanner every hour and commits `news.json`. |
 
 ## Publish on GitHub Pages
