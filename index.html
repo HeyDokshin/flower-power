@@ -16,6 +16,11 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2f5d3a;
                -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent }
   canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none }   /* fills the screen, notch included */
+  /* Installed on an iPhone, the page is told it is shorter than the screen (by the status bar) while being drawn
+     from the very top, and anything past that height is clipped. So the document itself is made screen-sized,
+     nothing clips, and the canvas sits in the document instead of the viewport. */
+  html.app, html.app body { overflow: visible; height: var(--vh); touch-action: none; overscroll-behavior: none }
+  html.app canvas { position: absolute }
   #ui { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column;
         align-items: center; gap: 8px; font: 12px/1.5 ui-monospace, monospace; color: #fff;
         opacity: 0; pointer-events: none; transition: opacity .6s }
@@ -144,6 +149,7 @@ function build() {
         vw = app ? Math.max(innerWidth, tall ? screen.width : screen.height) : innerWidth,
         vh = app ? Math.max(innerHeight, tall ? screen.height : screen.width) : innerHeight;
   c.style.width = vw + 'px'; c.style.height = vh + 'px';
+  document.documentElement.classList.toggle('app', !!app); document.documentElement.style.setProperty('--vh', vh + 'px');
   W = c.width = Math.ceil(vw / S);
   H = c.height = Math.ceil(vh / S);
   F = [];
