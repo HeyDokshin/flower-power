@@ -1,0 +1,90 @@
+// Reads the news feeds, scores each headline against lexicon.json and writes news.json for the page.
+//   node scan.mjs           scan once and exit (this is what the GitHub Action runs every hour)
+//   node scan.mjs --serve   local preview at http://127.0.0.1:4173, rescanning every hour
+import http from 'node:http';
+import { readFile, writeFile } from 'node:fs/promises';
+
+const PORT = 4173, HOUR = 36e5, PER_SOURCE = 60, here = f => new URL(f, import.meta.url);
+const gnews = site => `https://news.google.com/rss/search?q=site:${site}+when:1d&hl=en-US&gl=US&ceid=US:en`;
+
+// AP has no public feed and DW's does not always answer, so both fall back to Google News (headlines only).
+const SOURCES = [
+  { id: 'n1',    name: 'N1',    urls: ['https://n1info.rs/feed/'] },
+  { id: 'danas', name: 'Danas', urls: ['https://www.danas.rs/feed/'] },
+  { id: 'ap',    name: 'AP',    urls: [gnews('apnews.com')] },
+  { id: 'dw',    name: 'DW',    urls: ['https://rss.dw.com/rdf/rss-en-all', gnews('dw.com')] },
+];
+
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+const entities = s => s.replace(/&#(x?)([0-9a-f]+);/gi, (_, x, n) => String.fromCodePoint(parseInt(n, x ? 16 : 10)))
+                       .replace(/&(\w+);/g, (m, e) => ENT[e] ?? m);
+const clean = s => entities(entities((s ?? '').replace(/<!\[CDATA\[|\]\]>/g, '')).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+const tag = (xml, name) => xml.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`))?.[1];
+
+let news = { scanned: null, sources: [], items: [] };
+
+async function scan() {
+  const lex = JSON.parse(await readFile(here('lexicon.json'), 'utf8'));
+  const all = group => Object.values(group).flat();
+  const matcher = list => {             // "word." matches the whole word only, anything else matches the start of a word
+    const exact = new Set(list.filter(w => w.endsWith('.')).map(w => w.slice(0, -1))), stems = list.filter(w => !w.endsWith('.'));
+    return w => w != null && (exact.has(w) || stems.some(s => w.startsWith(s)));
+  };
+  const isNeg = matcher(all(lex.neg)), isPos = matcher(all(lex.pos)), isNot = matcher(all(lex.negate)),
+        isStop = matcher(all(lex.stop)), isBreak = matcher(all(lex.break)), items = [],
+        phrases = [[-1, lex.phrases.neg], [1, lex.phrases.pos]].flatMap(([sign, group]) =>
+          all(group).map(p => ({ sign, name: p.replaceAll('.', ''), parts: p.split(' ').map(w => matcher([w])) })));
+
+  // Scoring: phrases first (weight 2, their words are not counted again), then single words in the light of their neighbours
+  const score = words => {
+    const used = words.map(() => false), neg = [], pos = [];
+    let sum = 0;
+    const add = (sign, weight, label) => { sum += sign * weight; (sign < 0 ? neg : pos).push(label); };
+    for (const p of phrases) for (let i = 0; i + p.parts.length <= words.length; i++)
+      if (p.parts.every((m, k) => !used[i + k] && m(words[i + k]))) { p.parts.forEach((_, k) => used[i + k] = true); add(p.sign, 2, p.name); }
+    words.forEach((w, i) => {
+      const sign = used[i] ? 0 : isNeg(w) ? -1 : isPos(w) ? 1 : 0;
+      if (!sign) return;
+      const turns = j => !used[j] && (isStop(words[j]) || sign > 0 && isBreak(words[j])),
+            flip = isNot(words[i - 1]) || isNot(words[i - 2]) || turns(i - 1) || turns(i - 2) || turns(i + 1);
+      add(flip ? -sign : sign, 1, flip ? '¬' + w : w);                 // ¬ marks a word whose sign a neighbour flipped
+    });
+    return { tone: Math.max(-1, Math.min(1, sum / 2)), neg, pos };
+  };
+
+  await Promise.all(SOURCES.map(async src => {
+    for (const url of src.urls) try {
+      const res = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (news-reader)' }, signal: AbortSignal.timeout(20000) });
+      if (!res.ok) throw new Error(res.status);
+      const found = (await res.text()).match(/<item[\s>][\s\S]*?<\/item>/g) ?? [];
+      if (!found.length) throw new Error('empty feed');
+      const google = url.includes('news.google.com');
+      for (const xml of found.slice(0, PER_SOURCE)) {
+        const title = clean(tag(xml, 'title')).replace(/ - (AP News|DW\.com|DW News|DW)$/, ''),
+              text = title + ' ' + (google ? '' : clean(tag(xml, 'description')).slice(0, 300)),
+              words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+        if (title.split(' ').length < 4) continue;                                   // fragments and section labels
+        items.push({ s: src.id, t: title, u: clean(tag(xml, 'link')), d: new Date(clean(tag(xml, 'pubDate')) || Date.now()).toISOString(),
+                     ...score(words) });
+      }
+      console.log(`${src.name}: ${Math.min(found.length, PER_SOURCE)} stories`);
+      return;
+    } catch (e) { console.log(`${src.name}: could not read ${new URL(url).host} (${e.message})`); }
+  }));
+
+  if (!items.length) { console.log('No feed answered — keeping the previous news.json'); return false; }
+  news = { scanned: new Date().toISOString(), sources: SOURCES.map(({ id, name }) => ({ id, name })),
+           items: items.sort((a, b) => b.d.localeCompare(a.d)) };
+  await writeFile(here('news.json'), JSON.stringify(news));
+  return true;
+}
+
+if (process.argv.includes('--serve')) {
+  const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/news.json': ['news.json', 'application/json'] };
+  http.createServer(async (req, res) => {
+    const file = FILES[req.url.split('?')[0]];
+    try { res.writeHead(200, { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'no-store' }).end(await readFile(here(file[0]))); }
+    catch { res.writeHead(404).end(); }
+  }).listen(PORT, '127.0.0.1', () => console.log(`Bouquet: http://127.0.0.1:${PORT}`));
+  scan(); setInterval(scan, HOUR);
+} else if (!await scan()) process.exitCode = 1;

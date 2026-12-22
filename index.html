@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bouquet</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2f5d3a }
+  canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated }
+  #ui { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column;
+        align-items: center; gap: 8px; font: 12px/1.5 ui-monospace, monospace; color: #fff;
+        opacity: 0; pointer-events: none; transition: opacity .6s }
+  #ui.on { opacity: 1; pointer-events: auto }
+  #ui button { font: inherit; color: #fff; border: 0; border-radius: 99px; cursor: pointer }
+  #dots { background: #fff; color: #111 !important; padding: 0 20px 12px; font-size: 30px !important; line-height: 1;
+          box-shadow: 0 2px 10px #000a, 0 0 0 2px #0006 }
+  #panel { background: #fff; color: #111; padding: 12px 14px; border-radius: 12px; width: min(300px, 80vw);
+           box-shadow: 0 2px 10px #000a, 0 0 0 2px #0006 }
+  #panel[hidden] { display: none }
+  #panel div { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px }
+  #panel button { background: #1111; color: #1119; padding: 2px 9px }
+  #panel button.on { background: #111; color: #fff }
+  #panel table { width: 100%; margin-top: 8px; border-collapse: collapse }
+  #panel td { padding: 1px 0 } #panel td + td { text-align: right }
+  #panel tr:first-child { color: #1119 } #panel .top { font-weight: 700 }
+  #cap { position: fixed; transform: translate(-50%, -100%); width: max-content; max-width: 320px; text-align: center; color: #fff;
+         font: 600 13px/1.35 ui-monospace, monospace; text-shadow: 0 1px 2px #000, 0 0 6px #000, 0 0 14px #000; pointer-events: none }
+  #cap:empty { display: none }
+</style>
+<canvas id="c"></canvas>
+<div id="cap"></div>
+<div id="ui"><div id="panel" hidden></div><button id="dots">…</button></div>
+<script>
+const S = 2, CW = 16, CH = 14, STEM = 20, R = 40, SEED = 7; // pixel size, grid step, stem length, mouse radius, seed
+// Palette: [hue, saturation, lightness, centre colour]
+const PAL = [[0, 100, 71, '#ffe066'], [31, 100, 65, '#fff4e0'], [345, 100, 90, '#ff8fab'],
+             [39, 100, 93, '#ffa94d'], [331, 70, 60, '#ffd6e0']];
+const DARK = [345, 285, 250, 5, 215];                       // hues of the dark flowers: wine, plum, indigo, oxblood, navy
+
+const c = document.getElementById('c'), x = c.getContext('2d'), M = { x: -999, y: -999, px: -999, py: -999 },
+      glow = new OffscreenCanvas(23, 23).getContext('2d');
+let W, H, F, G = [], gustPhase = 0, NEWS = null, off = new Set(), labels = true, hot = null;
+
+// A 23×23 bloom: petals from a polar formula, with an outline, seams and a gradient
+// tone: −1 (bad news, dark) … 0 (neutral, faded) … +1 (good news, bright)
+function bloom(rnd, tone) {
+  const k = Math.abs(tone) ** .5, [h0, s0, l0, e0] = PAL[rnd() * PAL.length | 0], dark = DARK[rnd() * DARK.length | 0],
+        [hb, sat, lb, eye] = tone < 0 ? [dark, 45, 36 - 18 * k, '#b98a3c'] : [h0, 30 + (s0 - 30) * k, 66 + (l0 - 66) * k, e0],
+        hue = hb + rnd() * 12 - 6, lit = lb + rnd() * 8 - 4,                // base colour + slight variation
+        n = 5 + rnd() * 5 | 0, size = 7 + rnd() * 2.5, core = 1.6 + rnd() * 1.4,
+        notch = .15 + rnd() * .35, sharp = .5 + rnd() * .9, rot = rnd() * 6.28, grad = rnd() < .5 ? 10 : -10,
+        inner = rnd() < .5 ? .5 + rnd() * .15 : 0,                         // half of them get a second row of petals
+        img = new OffscreenCanvas(23, 23), g = img.getContext('2d'),
+        dot = (dx, dy, col) => { g.fillStyle = col; g.fillRect(dx + 11, dy + 11, 1, 1); },
+        // shade of a petal pixel: outline darkest, seam between petals slightly darker; null outside the petal
+        petal = (r, a, size, rot) => {
+          const u = Math.abs(Math.cos(n * a / 2 + rot)) ** sharp, edge = size * (1 - notch * (1 - u));
+          return r > edge ? null : r > edge - 1 ? -14 : u < .2 ? -8 : 0;
+        };
+  for (let dy = -11; dy <= 11; dy++) for (let dx = -11; dx <= 11; dx++) {
+    const r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    let shade = inner ? petal(r, a, size * inner, rot + Math.PI / 2) : null;
+    if (shade != null) shade += 6; else shade = petal(r, a, size, rot);
+    if (shade == null) continue;
+    if (r > core) dot(dx, dy, `hsl(${hue} ${sat}% ${Math.min(97, lit + shade + Math.round(grad * (r / size - .5) / 4) * 4)}%)`);
+    else { dot(dx, dy, eye); if (r > core - 1) dot(dx, dy, '#0003'); else if (rnd() < .25) dot(dx, dy, '#fff9'); }
+  }
+  return img;
+}
+
+// A pair of leaves, 18×14, highlighted along the top edge; the stem runs through the middle
+function leaves(rnd, hue, lit) {
+  const img = new OffscreenCanvas(18, 14), g = img.getContext('2d');
+  for (const dir of [-1, 1]) {
+    const len = 4 + rnd() * 4 | 0, y0 = 7 + rnd() * 6 | 0;
+    for (let j = 0; j < len; j++) {
+      const w = Math.round(Math.sin((j + .5) / len * Math.PI) * 1.6) + 1,
+            lx = dir < 0 ? 7 - j : 10 + j, ly = y0 - (j * .6 | 0) - w;
+      g.fillStyle = `hsl(${hue} 40% ${lit - 6}%)`; g.fillRect(lx, ly, 1, w);
+      g.fillStyle = `hsl(${hue} 45% ${lit + 6}%)`; g.fillRect(lx, ly, 1, 1);
+    }
+  }
+  return img;
+}
+
+function build() {
+  let s = SEED; // tiny deterministic generator: the bouquet survives a resize unchanged
+  const rnd = () => ((s = Math.imul(s ^ s >>> 15, s | 1) + 0x6D2B79F5 | 0) >>> 0) / 2 ** 32;
+  W = c.width = Math.ceil(innerWidth / S);
+  H = c.height = Math.ceil(innerHeight / S);
+  F = [];
+  const list = shown();                                             // stories are shuffled and dealt to the flowers in a loop
+  for (let i = list.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [list[i], list[j]] = [list[j], list[i]]; }
+  for (let r = 0, y = CH; y < H + CH + STEM + 8; y += CH, r++)      // rows, every other one shifted half a step
+    for (let fx = r % 2 ? CW / 2 : 0; fx < W + CW; fx += CW) {
+      const hue = 95 + rnd() * 35, lit = 42 + rnd() * 16, news = list[F.length % list.length];
+      F.push({ x: fx + rnd() * 8 - 4 | 0, y: y + rnd() * 8 - 4 | 0, h: STEM + rnd() * 10 | 0, o: 0, v: 0,
+               green: `hsl(${hue} 35% ${lit}%)`, leafAt: .3 + rnd() * .3, leaf: leaves(rnd, hue, lit),
+               stiff: .03 + rnd() * .05, damp: .88 + rnd() * .06, ph: rnd() * 6.28, q: 3 + rnd() * 4, news, img: bloom(rnd, news ? news.tone : 1) });
+    }
+}
+
+function frame(ms) {
+  const t = ms / 1e3,                                                                 // the wind changes strength and side
+        dir = Math.sin(t * .09) + .6 * Math.sin(t * .23 + 2) + .4 * Math.sin(t * .7) * Math.sin(t * .31);
+  gustPhase += dir * .02;                                                             // waves travel downwind
+
+  // Gusts: born at a random spot, run across the field and fade
+  if (G.length < 7 && Math.random() < .03 + .04 * Math.abs(dir)) {
+    const way = Math.sign(dir + Math.random() - .5) || 1;
+    G.push({ x: Math.random() * W, y: Math.random() * H, vx: way * (2 + Math.random() * 3), vy: Math.random() * 1.6 - .8,
+             r: 50 + Math.random() * 90, power: way * (8 + Math.random() * 12), age: 0, life: 90 + Math.random() * 150 });
+  }
+  G = G.filter(g => ++g.age < g.life);
+  for (const g of G) { g.x += g.vx; g.y += g.vy; g.now = g.power * Math.sin(Math.PI * g.age / g.life); }
+
+  x.fillStyle = '#2f5d3a'; x.fillRect(0, 0, W, H);
+  // Mouse: flowers are pushed by its motion, not its position — the path segment covered this frame
+  const mx = Math.max(-40, Math.min(40, M.x - M.px)), my = Math.max(-40, Math.min(40, M.y - M.py)), path2 = mx * mx + my * my;
+  let best = null, bestD = 144;                                            // bloom under the cursor (radius 12)
+  for (const f of F) {
+    const top = f.y - f.h,
+          warp = Math.sin(f.y * .015 + t * .4) * 2 + Math.sin(f.x * .01 - t * .25) * 1.5,  // bends the wave front
+          wave = Math.max(0, Math.sin(f.x * .01 - gustPhase + warp)) ** 3,
+          ripple = Math.sin(f.x * .025 + f.y * .04 + t * 1.9) * Math.sin(f.x * .045 - f.y * .02 - t * 1.3);
+    let wind = dir * (1.6 + 4 * wave) + ripple * 3;
+    for (const g of G) wind += g.now * Math.exp(-((f.x - g.x) ** 2 + (top - g.y) ** 2) / g.r ** 2);
+    wind = 14 * Math.tanh(wind / 14);                                                 // soft limit so flowers never lie flat
+    const flutter = Math.sin(t * f.q + f.ph) * .3 * Math.abs(wind);                  // every flower flutters on its own
+    if (f == hot) f.v = 0;                                                            // the selected flower holds still
+    else if (path2) {                                                                 // push from the nearest point of the mouse path
+      const hx = f.x + f.o, k = Math.max(0, Math.min(1, ((hx - M.px) * mx + (top - M.py) * my) / path2)),
+            dx = hx - M.px - mx * k, dy = top - M.py - my * k, near = Math.exp(-(dx * dx + dy * dy) / R ** 2);
+      f.v += (mx * .15 + Math.sign(dx) * Math.abs(my) * .1) * near;                   // along the motion; sideways when it is vertical
+    }
+    if (f != hot) { f.v = (f.v + (wind + flutter - f.o) * f.stiff) * f.damp; f.o += f.v; }   // spring
+
+    const dip = f.o * f.o / (2.5 * f.h),                                              // the further it leans, the lower the bloom
+          bx = i => f.x + Math.round(f.o * (i / f.h) ** 2), by = i => f.y - i + Math.round(dip * (i / f.h) ** 2);
+    x.fillStyle = f.green;
+    for (let i = 0; i < f.h; i += 2) x.fillRect(bx(i), by(i) - 1, 2, 2);              // stem
+    const at = f.h * f.leafAt | 0;
+    x.drawImage(f.leaf, bx(at) - 8, by(at) - 10);
+    f.hx = bx(f.h); f.hy = by(f.h);
+    x.drawImage(f.img, f.hx - 10, f.hy - 11);
+    const d = (f.hx - M.x) ** 2 + (f.hy - M.y) ** 2;
+    if (d <= bestD) { best = f; bestD = d; }
+  }
+  M.px = M.x; M.py = M.y;
+
+  if (!labels || !best?.news) best = null;                                            // caption and outline for the flower under the cursor
+  if (best != hot) {
+    hot = best;
+    cap.textContent = hot ? NEWS.sources.find(s => s.id == hot.news.s).name + ' · ' + hot.news.t : '';
+    if (hot) {                                                                        // white silhouette of the bloom, used as its outline
+      glow.clearRect(0, 0, 23, 23); glow.globalCompositeOperation = 'source-over'; glow.drawImage(hot.img, 0, 0);
+      glow.globalCompositeOperation = 'source-in'; glow.fillStyle = '#fff'; glow.fillRect(0, 0, 23, 23);
+    }
+  }
+  if (hot) {
+    for (let i = 0; i < 9; i++) x.drawImage(glow.canvas, hot.hx - 11 + i % 3, hot.hy - 12 + (i / 3 | 0));
+    x.drawImage(hot.img, hot.hx - 10, hot.hy - 11);
+    cap.style.left = Math.max(170, Math.min(innerWidth - 170, hot.hx * S)) + 'px';
+    cap.style.top = (hot.hy - 14) * S + 'px';
+  }
+  requestAnimationFrame(frame);
+}
+
+// ── News and menu ─────────────────────────────────────────────────────────────────
+const ui = document.getElementById('ui'), panel = document.getElementById('panel'), cap = document.getElementById('cap');
+const shown = () => (NEWS?.items ?? []).filter(n => !off.has(n.s));
+
+function menu() {
+  panel.innerHTML = '<div></div><span></span><table></table>';
+  const btn = (text, on, click) => {
+    const b = panel.firstChild.appendChild(document.createElement('button'));
+    b.textContent = text; b.className = on ? 'on' : ''; b.onclick = () => { click(); menu(); };
+  };
+  for (const s of NEWS?.sources ?? []) btn(s.name, !off.has(s.id), () => { off.has(s.id) ? off.delete(s.id) : off.add(s.id); build(); });
+  btn('captions', labels, () => { labels = !labels; hot = null; });
+  const list = shown(), time = NEWS && new Date(NEWS.scanned).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  panel.children[1].textContent = NEWS
+    ? `updated ${time} · ${list.length} stories · ${list.filter(n => n.tone > 0).length} bright · ${list.filter(n => n.tone < 0).length} dark`
+    : 'no news loaded — run: node scan.mjs --serve';
+
+  // Per-source share of dark and bright stories; the highest share in each column is marked
+  const share = (items, sign) => items.length ? Math.round(100 * items.filter(n => n.tone * sign > 0).length / items.length) : 0,
+        rows = (NEWS?.sources ?? []).filter(s => !off.has(s.id)).map(s => {
+          const items = list.filter(n => n.s == s.id);
+          return { name: s.name, dark: share(items, -1), bright: share(items, 1) };
+        }),
+        row = (cells, tops = []) => {
+          const tr = panel.lastChild.insertRow();
+          cells.forEach((text, i) => { const td = tr.insertCell(); td.textContent = text; if (tops[i]) td.className = 'top'; });
+        };
+  if (rows.length < 2) return;
+  const most = key => Math.max(...rows.map(r => r[key]));
+  row(['source', 'dark', 'bright']);
+  for (const r of rows) row([r.name, r.dark + '%' + (r.dark == most('dark') ? ' ●' : ''), r.bright + '%' + (r.bright == most('bright') ? ' ●' : '')],
+                            [0, r.dark == most('dark'), r.bright == most('bright')]);
+}
+
+async function load() {                                             // news.json is refreshed hourly; the page asks for it every minute
+  try {
+    const n = await (await fetch('news.json', { cache: 'no-store' })).json();
+    if (n.scanned && n.scanned != NEWS?.scanned) { NEWS = n; build(); menu(); }
+  } catch {}
+}
+
+// The ellipsis appears once the mouse has been moving for 5 s (pauses under 1 s don't count as stopping)
+// and hides after 5 s of stillness, unless it is hovered or the menu is open
+let moveStart = 0, lastMove = 0, tHide;
+function moved() {
+  const now = performance.now();
+  if (now - lastMove > 1000) moveStart = now;
+  lastMove = now;
+  if (now - moveStart >= 5000) ui.classList.add('on');
+  clearTimeout(tHide); tHide = setTimeout(function hide() {
+    if (panel.hidden && !ui.matches(':hover')) ui.classList.remove('on'); else tHide = setTimeout(hide, 5000);
+  }, 5000);
+}
+
+document.getElementById('dots').onclick = () => { panel.hidden = !panel.hidden; };
+c.onclick = () => { if (!panel.hidden) panel.hidden = true; else if (hot) open(hot.news.u, '_blank', 'noopener'); };
+addEventListener('pointermove', e => {
+  M.x = e.clientX / S; M.y = e.clientY / S; if (M.px == -999) { M.px = M.x; M.py = M.y; }   // first entry: no jolt
+  moved();
+});
+addEventListener('resize', build);
+build(); menu(); load(); setInterval(load, 6e4); requestAnimationFrame(frame);
+</script>

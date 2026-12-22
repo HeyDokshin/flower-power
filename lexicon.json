@@ -1,0 +1,33 @@
+{
+  "_": "Sentiment lexicon. An entry is the start of a word (\"kill\" catches killed, killer). A trailing dot means the whole word only (\"war.\" does not catch warn). phrases: consecutive words, each matched by the same rules; a phrase weighs twice a single word and overrides the words inside it. negate: a negation 1-2 words before a word flips its sign. stop: an 'ending' word nearby (1-2 words before, or right after) flips any sign: 'ends war', 'ban lifted'. break: a 'breaking' word nearby flips positive words only: 'peace talks collapse'. The file is re-read on every scan.",
+  "neg": {
+    "en": ["war.", "wars.", "kill", "dead.", "deadly.", "death", "die.", "dies.", "died.", "attack", "bomb", "strike.", "strikes.", "airstrike", "crash", "crisis", "disaster", "shoot", "shot.", "gunm", "murder", "violen", "terror", "threat", "arrest", "sentenc", "prison", "jail", "fraud", "corrupt", "scandal", "sanction", "collaps", "wound", "injur", "victim", "fear", "flood", "earthquake", "wildfire", "explo", "hostage", "rape", "raping.", "rapist", "drugg", "abus", "recession", "layoff", "ban.", "bans.", "banned.", "fail", "loss.", "losses.", "lose.", "loses.", "lost.", "conflict", "invasion", "invad", "missile", "outbreak", "epidemic", "famine", "hunger", "poverty", "crime", "guilty", "convict", "accus", "charged.", "traged", "tragic", "suicid", "kidnap", "riot", "clash", "tension", "warn", "danger", "toxic", "emergency", "evacuat", "shutdown", "storm", "hurricane", "drought", "shortage", "plot.", "stab", "assault", "genocid", "massacre", "casualt", "destroy", "damage", "worst.", "slump", "plunge", "sink.", "sinks.", "hack", "leak", "lawsuit", "sued."],
+    "sr": ["rat.", "rata.", "ratu.", "ratn", "ubij", "ubio.", "ubila.", "ubis", "pogin", "mrtv", "smrt", "napad", "bomb", "eksploz", "nesreć", "nesrec", "udes", "kriz", "katastrof", "pucnj", "pucao.", "ubistv", "nasilj", "nasiln", "teror", "pretnj", "preti.", "prete.", "pretio.", "uhapš", "uhaps", "hapš", "hapse", "zatvor", "prevar", "korupc", "skandal", "sankcij", "povređ", "povred", "žrtv", "zrtv", "strah", "poplav", "zemljotres", "požar", "pozar", "talac", "taoc", "silov", "zlostavlj", "otkaz", "zabran", "gubit", "poraz", "sukob", "invazij", "raket", "epidemij", "glad.", "siromaš", "krimin", "kriv.", "krivic", "osuđ", "osud", "optuž", "optuz", "tragedij", "tragič", "samoubi", "otmic", "nered", "tenzij", "upozor", "opasn", "otrov", "vanredn", "evaku", "pretuč", "pretuc", "prebij", "tuč", "bolest", "umr", "preminu", "sahran", "kazn", "pritvor", "incident", "haos", "propa", "oluj", "suš", "nestaš", "uništ", "unist", "šteta", "stete", "najgor", "bankrot", "pljačk", "pljack", "droga", "drog."]
+  },
+  "pos": {
+    "en": ["win.", "wins.", "won.", "winner", "victory", "peace", "ceasefire", "truce", "agree", "deal.", "success", "record.", "rescue", "saved.", "save.", "saves.", "recover", "growth", "grow.", "grows.", "boost", "celebrat", "award", "prize", "champion", "breakthrough", "cure", "hope", "joy", "happy", "love.", "loves.", "free.", "freed.", "release", "progress", "improv", "gain", "best.", "hero", "historic", "triumph", "support.", "supports.", "help", "aid.", "donat", "discover", "innovat", "reunit", "festival", "gold.", "medal", "thank", "welcom", "approve", "relief", "surviv", "heal", "thriv", "milestone", "honor", "cheer", "smile", "generous", "kindness", "gift"],
+    "sr": ["pobed", "pobjed", "mir.", "mira.", "miru.", "primirj", "sporazum", "dogovor", "uspe", "uspje", "rekord", "spas", "oporav", "rast.", "raste.", "proslav", "slavi.", "slavlj", "nagrad", "šampion", "sampion", "prvak", "otkri", "nada.", "nade.", "nadu.", "sreć", "srec", "radost", "ljubav", "slobod", "oslobo", "napred", "poboljš", "poboljs", "najbolj", "heroj", "istorijsk", "trijumf", "podršk", "podrsk", "pomoć", "pomoc", "pomog", "donac", "festival", "zlat", "medalj", "hvala", "dobrodoš", "odobr", "olakš", "osvoji", "plasira", "izleč", "lek.", "čestit", "cestit", "ponos", "preživ", "prezive", "poklon", "osmeh", "humanitar"]
+  },
+  "phrases": {
+    "neg": {
+      "en": ["death toll", "state of. emergency", "martial law", "civil war", "trade war", "mass shooting", "life sentence", "death penalty", "death sentence", "prison term", "shot. dead.", "open fire.", "opens fire.", "opened fire.", "under fire.", "found dead.", "went missing", "goes missing", "power outage", "data breach", "travel ban.", "job cuts", "price hike", "hate crime", "no. confidence", "air raid", "human rights violat", "pleads guilty", "found guilty", "cost of. living"],
+      "sr": ["lišen slobod", "lišav slobod", "kazn zatvor", "vanredn stanj", "bez. struje", "bez. vode.", "teško povređ", "tesko povred", "krivičn prijav", "krivicn prijav", "govor mržnj", "govor mrznj", "saobraćajn nesreć", "saobracajn nesrec", "građansk rat", "izgubi život", "izgubi zivot", "bez. svesti", "dojav o. bomb", "u. kritičn stanj", "životn opasn", "zivotn opasn", "pao. u. nesvest", "nema. dovoljno"]
+    },
+    "pos": {
+      "en": ["not. guilty", "peace deal", "peace talks", "peace agreement", "peace plan", "prisoner swap", "released from. prison", "freed from.", "nobel prize", "world record", "gold medal", "found alive", "found safe", "rescued alive", "life saving", "aid deliver", "all. clear.", "out. of. danger", "charges dropped", "state of. emergency lifted", "back to. normal"],
+      "sr": ["pušten na. slobod", "pusten na. slobod", "pušten iz. pritvor", "pusten iz. pritvor", "ukinut pritvor", "oslobođen optužb", "osloboden optuzb", "oslobađajuć presud", "mirovn sporazum", "mirovn pregovor", "prekid vatre", "zlatn medalj", "svetsk rekord", "pronađen živ", "pronaden ziv", "van. životn opasn", "van. zivotn opasn", "nobelov nagrad", "humanitarn pomoć", "humanitarn pomoc", "stabiln stanj"]
+    }
+  },
+  "negate": {
+    "en": ["no.", "not.", "never.", "without."],
+    "sr": ["ne.", "nije.", "nisu.", "nema.", "bez.", "nikad"]
+  },
+  "stop": {
+    "en": ["end.", "ends.", "ended.", "ending.", "stop", "prevent", "lift.", "lifts.", "lifted.", "cancel", "avoid", "halt", "avert", "foil", "ease.", "eases.", "eased.", "overturn", "drop.", "drops.", "dropped.", "reduc", "thwart"],
+    "sr": ["zaustav", "spreč", "sprec", "ukin", "izbeg", "prekin", "smanj", "obustav", "okonč", "okonc"]
+  },
+  "break": {
+    "en": ["fail", "collaps", "violat", "break.", "breaks.", "broke.", "broken.", "reject", "stall", "derail", "denied.", "denies.", "deny."],
+    "sr": ["propa", "prekrš", "prekrs", "odbi", "krši.", "krše.", "krsi.", "krse."]
+  }
+}
