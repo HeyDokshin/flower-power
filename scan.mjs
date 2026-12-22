@@ -13,6 +13,7 @@ const SOURCES = [
   { id: 'danas', name: 'Danas', urls: ['https://www.danas.rs/feed/'] },
   { id: 'ap',    name: 'AP',    urls: [gnews('apnews.com')] },
   { id: 'dw',    name: 'DW',    urls: ['https://rss.dw.com/rdf/rss-en-all', gnews('dw.com')] },
+  { id: 'aj',    name: 'Al Jazeera', urls: ['https://www.aljazeera.com/xml/rss/all.xml', gnews('aljazeera.com')] },
 ];
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -66,7 +67,7 @@ async function scan() {
       if (!found.length) throw new Error('empty feed');
       const google = url.includes('news.google.com');
       for (const xml of found.slice(0, PER_SOURCE)) {
-        const title = clean(tag(xml, 'title')).replace(/ - (AP News|DW\.com|DW News|DW)$/, ''),
+        const title = clean(tag(xml, 'title')).replace(/ - (AP News|DW\.com|DW News|DW|Al Jazeera)$/, ''),
               text = title + ' ' + (google ? '' : clean(tag(xml, 'description')).slice(0, 300)),
               words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
         if (title.split(' ').length < 4) continue;                                   // fragments and section labels

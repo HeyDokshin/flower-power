@@ -250,12 +250,12 @@ async function load() {                                             // news.json
   } catch {}
 }
 
-// The ellipsis appears once the mouse has been moving for 5 s (pauses under 1 s don't count as stopping)
+// The ellipsis appears once the mouse has been moving for 5 s (pauses under 2.5 s don't count as stopping)
 // and hides after 5 s of stillness, unless it is hovered or the menu is open
-let moveStart = 0, lastMove = 0, tHide;
+let moveStart = 0, lastMove = -1e9, tHide;
 function moved() {
   const now = performance.now();
-  if (now - lastMove > 1000) moveStart = now;
+  if (now - lastMove > 2500) moveStart = now;
   lastMove = now;
   if (now - moveStart >= 5000) ui.classList.add('on');
   clearTimeout(tHide); tHide = setTimeout(function hide() {
@@ -266,6 +266,7 @@ function moved() {
 document.getElementById('dots').onclick = () => { panel.hidden = !panel.hidden; };
 c.onclick = () => { if (!panel.hidden) panel.hidden = true; else if (hot) open(hot.news.u, '_blank', 'noopener'); };
 addEventListener('pointermove', e => {
+  if (e.clientX / S == M.x && e.clientY / S == M.y) return;          // the browser re-sends "moves" when the page changes under a still cursor
   M.x = e.clientX / S; M.y = e.clientY / S; if (M.px == -999) { M.px = M.x; M.py = M.y; }   // first entry: no jolt
   moved();
 });

@@ -1,6 +1,6 @@
 # Flower Power
 
-A wall of pixel flowers, one per news story. Every hour the headlines of N1, Danas, AP and DW are read and scored
+A wall of pixel flowers, one per news story. Every hour the headlines of N1, Danas, AP, DW and Al Jazeera are read and scored
 against a word list: bad news grows dark flowers, good news bright ones, neutral news faded ones. Hover a flower
 to read its headline, click to open the story.
 
