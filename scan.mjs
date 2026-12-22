@@ -87,8 +87,8 @@ async function scan() {
 }
 
 if (process.argv.includes('--serve')) {
-  const TYPES = { html: 'text/html; charset=utf-8', json: 'application/json; charset=utf-8', webmanifest: 'application/manifest+json', png: 'image/png' },
-        FILES = ['index.html', 'news.json', 'manifest.webmanifest', 'logo.png', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+  const TYPES = { html: 'text/html; charset=utf-8', json: 'application/json; charset=utf-8', webmanifest: 'application/manifest+json', png: 'image/png', js: 'text/javascript' },
+        FILES = ['index.html', 'news.json', 'manifest.webmanifest', 'sw.js', 'logo.png', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
   http.createServer(async (req, res) => {
     const file = req.url.split('?')[0].slice(1) || 'index.html';
     try {

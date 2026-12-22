@@ -18,7 +18,7 @@ It switches sources and captions on and off and shows, per source, the share of 
 | `lexicon.json` | The word list (English and Serbian). Edit it freely; its first entry explains the format. |
 | `news.json` | The latest scan. Rewritten by the scanner. |
 | `logo.png` | The logo, also used as the page icon. |
-| `manifest.webmanifest`, `icon-*.png` | Make the page installable as a full-screen app (Add to Home Screen). |
+| `manifest.webmanifest`, `sw.js`, `icon-*.png` | Make the page installable as a full-screen app (Add to Home Screen). |
 | `.github/workflows/scan.yml` | Runs the scanner every hour and commits `news.json`. |
 
 ## Publish on GitHub Pages

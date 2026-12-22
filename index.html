@@ -142,9 +142,9 @@ function ground(rnd) {
 
 function build() {
   const rnd = rng(SEED);
-  // Installed as an app, the page owns the whole screen, but some phones still report a height without the
-  // status-bar and home-indicator strips; the real screen size is used there so no bare strip is left.
-  const app = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches,
+  // Installed on an iPhone, the page owns the whole screen but is told a height without the status bar;
+  // the real screen size is used there so no bare strip is left. Android reports the right size by itself.
+  const app = navigator.standalone === true,
         tall = matchMedia('(orientation: portrait)').matches,
         root = document.documentElement,                             // in a browser tab the page box can be larger than
         vw = app ? Math.max(innerWidth, tall ? screen.width : screen.height) : Math.max(innerWidth, root.clientWidth),   // the window size reported (phone held sideways)
@@ -317,6 +317,6 @@ addEventListener('pointermove', e => {
   moved();
 });
 addEventListener('resize', build);
-matchMedia('(display-mode: standalone), (display-mode: fullscreen)').addEventListener('change', build);
 build(); menu(); load(); setInterval(load, 6e4); requestAnimationFrame(frame);
+navigator.serviceWorker?.register('sw.js').catch(() => {});      // lets Android browsers install the page as an app
 </script>
