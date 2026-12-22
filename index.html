@@ -1,7 +1,12 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f5d3a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="logo.png">
 <title>Flower Power</title>
 <link rel="icon" type="image/png" href="logo.png">
 <meta property="og:title" content="Flower Power">
@@ -9,8 +14,8 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #2f5d3a;
                -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent }
-  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; image-rendering: pixelated; touch-action: none }
-  #ui { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-direction: column;
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none }   /* fills the screen, notch included */
+  #ui { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column;
         align-items: center; gap: 8px; font: 12px/1.5 ui-monospace, monospace; color: #fff;
         opacity: 0; pointer-events: none; transition: opacity .6s }
   #ui.on { opacity: 1; pointer-events: auto }
@@ -255,17 +260,24 @@ async function load() {                                             // news.json
 }
 
 // The ellipsis appears once the mouse has been moving for 5 s (pauses under 2.5 s don't count as stopping)
-// and hides after 5 s of stillness, unless it is hovered or the menu is open
+// and hides after 5 s of stillness, unless it is hovered or the menu is open.
+// On a touch screen nobody drags for 5 s, so taps count too: it appears on a touch made 5 s or more after the
+// first one (touches up to 10 s apart belong together) and hides 8 s after the last touch.
 let moveStart = 0, lastMove = -1e9, tHide;
 function moved() {
-  const now = performance.now();
-  if (now - lastMove > 2500) moveStart = now;
+  const now = performance.now(), wait = touch ? 8000 : 5000;
+  if (now - lastMove > (touch ? 10000 : 2500)) moveStart = now;
   lastMove = now;
   if (now - moveStart >= 5000) ui.classList.add('on');
   clearTimeout(tHide); tHide = setTimeout(function hide() {
-    if (panel.hidden && !ui.matches(':hover')) ui.classList.remove('on'); else tHide = setTimeout(hide, 5000);
-  }, 5000);
+    if (panel.hidden && (touch || !ui.matches(':hover'))) ui.classList.remove('on'); else tHide = setTimeout(hide, wait);
+  }, wait);
 }
+
+// On a touch screen the selection lets go 5 s after the finger lifts
+let tRelease;
+const release = () => { M.x = M.y = M.px = M.py = -999; armed = null; };
+c.onpointerup = c.onpointercancel = () => { if (touch) tRelease = setTimeout(release, 5000); };
 
 document.getElementById('dots').onclick = () => { panel.hidden = !panel.hidden; };
 // Mouse: hover shows the headline, click opens it. Touch: the first tap shows the headline, a second tap on the
@@ -273,6 +285,7 @@ document.getElementById('dots').onclick = () => { panel.hidden = !panel.hidden; 
 c.onpointerdown = e => {
   touch = e.pointerType != 'mouse';
   if (!touch) return;
+  clearTimeout(tRelease);
   armed = hot;                                                      // what was selected before this touch began
   M.x = M.px = e.clientX / S; M.y = M.py = e.clientY / S;           // jump there without sweeping the flowers in between
   moved();
