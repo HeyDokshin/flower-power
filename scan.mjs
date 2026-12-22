@@ -85,6 +85,6 @@ if (process.argv.includes('--serve')) {
     const file = FILES[req.url.split('?')[0]];
     try { res.writeHead(200, { 'content-type': file[1] + '; charset=utf-8', 'cache-control': 'no-store' }).end(await readFile(here(file[0]))); }
     catch { res.writeHead(404).end(); }
-  }).listen(PORT, '127.0.0.1', () => console.log(`Bouquet: http://127.0.0.1:${PORT}`));
+  }).listen(PORT, '127.0.0.1', () => console.log(`Flower Power: http://127.0.0.1:${PORT}`));
   scan(); setInterval(scan, HOUR);
 } else if (!await scan()) process.exitCode = 1;
